@@ -108,6 +108,18 @@ class ReminderApiTests(APITestCase):
         self.assertEqual(self.user_document.expiry_date, date(2031, 1, 1))
         self.assertIsNotNone(self.user_document.last_renewed_at)
 
+    def test_mark_renewed_accepts_bikram_sambat_expiry_date(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            f"/api/documents/{self.user_document.id}/mark_renewed/",
+            {"expiry_date_bs": "2087-09-17"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["expiry_date"], "2031-01-01")
+        self.assertEqual(response.data["expiry_date_bs_display"], "2087-09-17")
+
     def test_mark_renewed_requires_a_later_expiry_date(self):
         self.client.force_authenticate(self.user)
 
@@ -119,6 +131,35 @@ class ReminderApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.user_document.refresh_from_db()
         self.assertIsNone(self.user_document.last_renewed_at)
+
+    def test_document_can_be_created_with_bikram_sambat_expiry_date(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            "/api/documents/",
+            {
+                "document_type": self.document_type.id,
+                "expiry_date_bs": "2077-05-19",
+                "channel": UserDocument.Channel.EMAIL,
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["expiry_date"], "2020-09-04")
+        self.assertEqual(response.data["expiry_date_bs_display"], "2077-05-19")
+
+    def test_document_rejects_invalid_bikram_sambat_expiry_date(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            "/api/documents/",
+            {
+                "document_type": self.document_type.id,
+                "expiry_date_bs": "2077-13-32",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_sms_channel_requires_user_consent(self):
         self.client.force_authenticate(self.user)
@@ -196,3 +237,17 @@ class ReminderApiTests(APITestCase):
         self.client.force_authenticate(self.admin)
         response = self.client.get("/api/reminder-rules/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_admin_can_create_expiry_day_and_overdue_rules(self):
+        self.client.force_authenticate(self.admin)
+
+        for days_before in (0, -5):
+            response = self.client.post(
+                "/api/reminder-rules/",
+                {
+                    "document_type": self.document_type.id,
+                    "days_before": days_before,
+                    "message": "Reminder",
+                },
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)

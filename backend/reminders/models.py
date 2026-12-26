@@ -1,5 +1,4 @@
 from django.conf import settings
-from django.core.validators import MinValueValidator
 from django.db import models
 
 
@@ -22,7 +21,7 @@ class ReminderRule(models.Model):
     document_type = models.ForeignKey(
         DocumentType, on_delete=models.CASCADE, related_name="reminder_rules"
     )
-    days_before = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    days_before = models.IntegerField()
     message = models.TextField()
     is_active = models.BooleanField(default=True)
 
@@ -75,7 +74,9 @@ class ReminderLog(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
         SENT = "sent", "Sent"
+        SIMULATED = "simulated", "Simulated"
         FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Skipped"
 
     document = models.ForeignKey(
         UserDocument, on_delete=models.CASCADE, related_name="reminder_logs"
@@ -88,6 +89,7 @@ class ReminderLog(models.Model):
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING
     )
+    attempts = models.PositiveSmallIntegerField(default=0)
     sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -101,3 +103,27 @@ class ReminderLog(models.Model):
 
     def __str__(self):
         return f"{self.document} - {self.channel} - {self.status}"
+
+
+class ReminderJobRun(models.Model):
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.RUNNING
+    )
+    emails_sent = models.PositiveIntegerField(default=0)
+    sms_simulated = models.PositiveIntegerField(default=0)
+    failure_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("-started_at",)
+        verbose_name = "reminder job run"
+        verbose_name_plural = "reminder job runs"
+
+    def __str__(self):
+        return f"Reminder run at {self.started_at:%Y-%m-%d %H:%M:%S}"

@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import DocumentType, ReminderLog, ReminderRule, UserDocument
+from .models import (
+    DocumentType,
+    ReminderJobRun,
+    ReminderLog,
+    ReminderRule,
+    UserDocument,
+)
 
 
 @admin.register(DocumentType)
@@ -25,6 +31,42 @@ class UserDocumentAdmin(admin.ModelAdmin):
 
 @admin.register(ReminderLog)
 class ReminderLogAdmin(admin.ModelAdmin):
-    list_display = ("document", "rule", "channel", "expiry_date", "status", "sent_at")
+    list_display = (
+        "document",
+        "rule",
+        "channel",
+        "expiry_date",
+        "status",
+        "attempts",
+        "sent_at",
+    )
     list_filter = ("channel", "status", "expiry_date")
     search_fields = ("document__user__email", "document__nickname")
+
+
+@admin.register(ReminderJobRun)
+class ReminderJobRunAdmin(admin.ModelAdmin):
+    list_display = (
+        "started_at",
+        "finished_at",
+        "status",
+        "emails_sent",
+        "sms_simulated",
+        "failure_count",
+    )
+    ordering = ("-started_at",)
+    list_per_page = 10
+    readonly_fields = (
+        "started_at",
+        "finished_at",
+        "status",
+        "emails_sent",
+        "sms_simulated",
+        "failure_count",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

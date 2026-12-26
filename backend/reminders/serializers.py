@@ -1,6 +1,12 @@
 from rest_framework import serializers
 
-from .models import DocumentType, ReminderLog, ReminderRule, UserDocument
+from .dates import ad_to_bikram_sambat, bikram_sambat_to_ad
+from .models import (
+    DocumentType,
+    ReminderLog,
+    ReminderRule,
+    UserDocument,
+)
 
 
 class DocumentTypeSerializer(serializers.ModelSerializer):
@@ -26,6 +32,12 @@ class ReminderRuleSerializer(serializers.ModelSerializer):
 
 
 class UserDocumentSerializer(serializers.ModelSerializer):
+    expiry_date = serializers.DateField(required=False)
+    expiry_date_bs = serializers.CharField(
+        required=False, allow_blank=False, write_only=True
+    )
+    expiry_date_bs_display = serializers.SerializerMethodField()
+
     class Meta:
         model = UserDocument
         fields = (
@@ -33,11 +45,38 @@ class UserDocumentSerializer(serializers.ModelSerializer):
             "user",
             "document_type",
             "expiry_date",
+            "expiry_date_bs",
+            "expiry_date_bs_display",
             "last_renewed_at",
             "nickname",
             "channel",
         )
         read_only_fields = ("id", "user", "last_renewed_at")
+
+    def validate(self, attrs):
+        ad_date = attrs.get("expiry_date")
+        bs_date = attrs.pop("expiry_date_bs", None)
+        if ad_date is not None and bs_date is not None:
+            raise serializers.ValidationError(
+                "Provide either expiry_date (AD) or expiry_date_bs, not both."
+            )
+        if bs_date is not None:
+            try:
+                attrs["expiry_date"] = bikram_sambat_to_ad(bs_date)
+            except ValueError as exc:
+                raise serializers.ValidationError(
+                    {"expiry_date_bs": str(exc)}
+                ) from exc
+        elif ad_date is None and (
+            self.instance is None or not self.partial
+        ):
+            raise serializers.ValidationError(
+                "Provide an expiry_date (AD) or expiry_date_bs."
+            )
+        return attrs
+
+    def get_expiry_date_bs_display(self, obj):
+        return ad_to_bikram_sambat(obj.expiry_date)
 
     def validate_channel(self, value):
         if value in (UserDocument.Channel.SMS, UserDocument.Channel.BOTH):
@@ -50,15 +89,42 @@ class UserDocumentSerializer(serializers.ModelSerializer):
 
 
 class MarkRenewedSerializer(serializers.Serializer):
-    expiry_date = serializers.DateField()
+    expiry_date = serializers.DateField(required=False)
+    expiry_date_bs = serializers.CharField(
+        required=False, allow_blank=False, write_only=True
+    )
 
-    def validate_expiry_date(self, value):
+    def validate(self, attrs):
+        ad_date = attrs.get("expiry_date")
+        bs_date = attrs.pop("expiry_date_bs", None)
+        if ad_date is not None and bs_date is not None:
+            raise serializers.ValidationError(
+                "Provide either expiry_date (AD) or expiry_date_bs, not both."
+            )
+        if bs_date is not None:
+            try:
+                attrs["expiry_date"] = bikram_sambat_to_ad(bs_date)
+            except ValueError as exc:
+                raise serializers.ValidationError(
+                    {"expiry_date_bs": str(exc)}
+                ) from exc
+        elif ad_date is None:
+            raise serializers.ValidationError(
+                "Provide an expiry_date (AD) or expiry_date_bs."
+            )
+        value = attrs["expiry_date"]
         document = self.context["document"]
         if value <= document.expiry_date:
             raise serializers.ValidationError(
-                "The new expiry date must be later than the current expiry date."
+                {
+                    "expiry_date": (
+                        "The new expiry date must be later than the current "
+                        "expiry date."
+                    )
+                }
             )
-        return value
+        attrs["expiry_date"] = value
+        return attrs
 
 
 class ReminderLogSerializer(serializers.ModelSerializer):
@@ -71,6 +137,7 @@ class ReminderLogSerializer(serializers.ModelSerializer):
             "channel",
             "expiry_date",
             "status",
+            "attempts",
             "sent_at",
         )
         read_only_fields = fields

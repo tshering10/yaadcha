@@ -50,6 +50,7 @@ Local development uses SQLite by default. Docker Compose connects Django to Post
 - `GET /api/reminder-logs/` shows the authenticated user's logs; staff can see all logs. Logs are read-only through the API.
 - Reminder rules are currently admin-only at `/api/reminder-rules/`.
 - `GET` and `PATCH /api/users/me/` read or update the authenticated user's profile.
+- Document create/update and the renewal action accept `expiry_date` in AD (`YYYY-MM-DD`) or `expiry_date_bs` in BS (`YYYY-MM-DD`); the database stores AD dates and responses include `expiry_date_bs_display`.
 
 API authentication uses Django sessions and CSRF protection. Emails print to the backend console by default; configure SMTP values in `.env` to send them. Password-reset links target `FRONTEND_URL/reset-password`, where a frontend can collect the new password and submit the confirmation request.
 
@@ -61,3 +62,19 @@ From the repository root:
 cd backend
 .\venv\Scripts\python.exe manage.py test accounts reminders.tests
 ```
+
+## Reminder engine
+
+Run the daily reminder command manually from the repository root:
+
+```powershell
+docker compose exec backend python manage.py send_due_reminders
+```
+
+It evaluates due dates in `Asia/Kathmandu`, emails verified active users, and records SMS reminders as `simulated` without sending a text. If multiple rules are due, it sends only the most recently due rule and marks older missed rules as skipped. Email delivery is attempted at most three times; retrying stops at that limit or after the document's expiry date changes. The database uniqueness constraint prevents duplicate logs and repeat sends after success.
+
+Rules may use positive `days_before` values for pre-expiry reminders, zero for expiry day, or negative values for overdue reminders. The reminder admin lists job runs newest first with run time and failure count.
+
+Schedule this command once daily with the host's scheduler (for example, Windows Task Scheduler or cron). Scheduling is not started by the web container itself. Email uses the configured Django backend: console output by default, or SMTP when configured in `.env`.
+
+The API now supports BS date conversion, but the frontend BS/AD picker, SMS demo label, and renewal button remain Phase 4 UI work.
