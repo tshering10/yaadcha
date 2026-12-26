@@ -38,10 +38,26 @@ Local development uses SQLite by default. Docker Compose connects Django to Post
 
 ## Initial API endpoints
 
+- `GET /api/auth/csrf/` returns the CSRF token needed for session-authenticated browser requests.
+- `POST /api/auth/register/` creates an account and emails a six-digit email-verification code. The optional phone field accepts Nepal mobile numbers and stores them in `+977` format.
+- `POST /api/auth/verify-email/` accepts `email` and `code`; codes expire after 10 minutes and allow five attempts. `POST /api/auth/resend-verification/` sends a new code without disclosing account existence.
+- `POST /api/auth/login/` and `POST /api/auth/logout/` create and end a Django session. Login requires a verified email.
+- `POST /api/auth/password-reset/` requests a reset link; `POST /api/auth/password-reset-confirm/` accepts `uid`, `token`, and `new_password`.
+- `DELETE /api/users/me/` deletes the authenticated account and its documents.
 - `GET /api/document-types/` lists active document types; staff users can manage them.
-- `GET`, `POST`, `PUT`, `PATCH`, and `DELETE /api/documents/` provide each authenticated user access to their own documents.
+- `GET`, `POST`, `PUT`, `PATCH`, and `DELETE /api/documents/` provide each authenticated user access to their own documents. `POST /api/documents/{id}/mark_renewed/` updates the expiry date and renewal timestamp.
+- Reminder preferences are the user's `consent` profile field and each document's `channel`; SMS channels require consent.
 - `GET /api/reminder-logs/` shows the authenticated user's logs; staff can see all logs. Logs are read-only through the API.
 - Reminder rules are currently admin-only at `/api/reminder-rules/`.
 - `GET` and `PATCH /api/users/me/` read or update the authenticated user's profile.
 
-API authentication uses Django sessions. User registration, login/logout endpoints, password reset, and renewal actions remain Phase 2 work.
+API authentication uses Django sessions and CSRF protection. Emails print to the backend console by default; configure SMTP values in `.env` to send them. Password-reset links target `FRONTEND_URL/reset-password`, where a frontend can collect the new password and submit the confirmation request.
+
+### Run tests
+
+From the repository root:
+
+```powershell
+cd backend
+.\venv\Scripts\python.exe manage.py test accounts reminders.tests
+```

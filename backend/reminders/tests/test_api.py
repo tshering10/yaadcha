@@ -76,6 +76,70 @@ class ReminderApiTests(APITestCase):
         created_document = UserDocument.objects.get(id=response.data["id"])
         self.assertEqual(created_document.user, self.user)
 
+    def test_users_can_update_and_delete_only_their_documents(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.patch(
+            f"/api/documents/{self.user_document.id}/",
+            {"nickname": "Updated passport"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user_document.refresh_from_db()
+        self.assertEqual(self.user_document.nickname, "Updated passport")
+
+        response = self.client.delete(f"/api/documents/{self.other_document.id}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(UserDocument.objects.filter(pk=self.other_document.pk).exists())
+
+        response = self.client.delete(f"/api/documents/{self.user_document.id}/")
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(UserDocument.objects.filter(pk=self.user_document.pk).exists())
+
+    def test_mark_renewed_updates_expiry_and_timestamp(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            f"/api/documents/{self.user_document.id}/mark_renewed/",
+            {"expiry_date": "2031-01-01"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user_document.refresh_from_db()
+        self.assertEqual(self.user_document.expiry_date, date(2031, 1, 1))
+        self.assertIsNotNone(self.user_document.last_renewed_at)
+
+    def test_mark_renewed_requires_a_later_expiry_date(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            f"/api/documents/{self.user_document.id}/mark_renewed/",
+            {"expiry_date": "2030-01-01"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user_document.refresh_from_db()
+        self.assertIsNone(self.user_document.last_renewed_at)
+
+    def test_sms_channel_requires_user_consent(self):
+        self.client.force_authenticate(self.user)
+
+        response = self.client.patch(
+            f"/api/documents/{self.user_document.id}/",
+            {"channel": UserDocument.Channel.SMS},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.patch(
+            "/api/users/me/", {"consent": True}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        response = self.client.patch(
+            f"/api/documents/{self.user_document.id}/",
+            {"channel": UserDocument.Channel.SMS},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
     def test_current_user_endpoint_only_updates_safe_profile_fields(self):
         response = self.client.get("/api/users/me/")
         self.assertIn(

@@ -54,6 +54,7 @@ class UserDocument(models.Model):
         DocumentType, on_delete=models.PROTECT, related_name="user_documents"
     )
     expiry_date = models.DateField()
+    last_renewed_at = models.DateTimeField(null=True, blank=True)
     nickname = models.CharField(max_length=100, blank=True)
     channel = models.CharField(
         max_length=10, choices=Channel.choices, default=Channel.EMAIL

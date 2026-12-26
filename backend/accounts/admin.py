@@ -7,11 +7,30 @@ from .models import User
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     ordering = ("email",)
-    list_display = ("email", "name", "phone", "district", "consent", "is_staff")
+    list_display = (
+        "email",
+        "name",
+        "phone",
+        "district",
+        "consent",
+        "is_email_verified",
+        "is_staff",
+    )
     search_fields = ("email", "name", "phone")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("name", "phone", "district", "consent")}),
+        (
+            "Personal info",
+            {
+                "fields": (
+                    "name",
+                    "phone",
+                    "district",
+                    "consent",
+                    "is_email_verified",
+                )
+            },
+        ),
         (
             "Permissions",
             {
