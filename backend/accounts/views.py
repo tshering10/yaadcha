@@ -164,7 +164,8 @@ class VerifyEmailView(CsrfProtectedAPIView):
                 "email_verification_attempts",
             )
         )
-        return Response({"detail": "Email address verified. You can now log in."})
+        login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
+        return Response(UserSerializer(user).data)
 
 
 class LoginView(CsrfProtectedAPIView):

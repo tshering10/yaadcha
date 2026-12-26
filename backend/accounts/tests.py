@@ -67,15 +67,10 @@ class AccountApiTests(APITestCase):
             {"email": user.email, "code": code},
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("sessionid", self.client.cookies)
         user.refresh_from_db()
         self.assertTrue(user.is_email_verified)
 
-        response = self.client.post(
-            "/api/auth/login/",
-            {"email": user.email, "password": self.password},
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("sessionid", self.client.cookies)
         response = self.client.get("/api/users/me/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], user.id)
@@ -226,6 +221,22 @@ class AccountApiTests(APITestCase):
             {"email": user.email, "password": self.password},
             HTTP_X_CSRFTOKEN=response.data["csrfToken"],
         )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_login_accepts_csrf_request_from_frontend_origin(self):
+        user = self._create_verified_user()
+        csrf_client = APIClient(enforce_csrf_checks=True)
+        response = csrf_client.get("/api/auth/csrf/", HTTP_HOST="localhost")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        response = csrf_client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": self.password},
+            HTTP_HOST="localhost",
+            HTTP_ORIGIN="http://localhost:3000",
+            HTTP_X_CSRFTOKEN=response.data["csrfToken"],
+        )
+
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_login_is_rate_limited(self):
