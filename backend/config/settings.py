@@ -104,6 +104,7 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "YaadCha <noreply@yaadcha.local>")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+OPERATIONS_ALERT_EMAIL = os.getenv("OPERATIONS_ALERT_EMAIL", "").strip()
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -112,4 +113,18 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "5/minute",
+        "auth_register": "5/hour",
+        "auth_verify_email": "5/minute",
+        "auth_resend_verification": "3/hour",
+        "auth_password_reset": "3/hour",
+        "auth_password_reset_confirm": "5/hour",
+    },
+    "DEFAULT_PAGINATION_CLASS": "config.pagination.ApiPagination",
+    "PAGE_SIZE": 20,
+    "NUM_PROXIES": int(os.getenv("REST_FRAMEWORK_NUM_PROXIES", "0")),
 }

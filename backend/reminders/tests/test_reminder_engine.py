@@ -7,7 +7,8 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 
 from reminders.models import (
     DocumentType,
@@ -197,17 +198,48 @@ class ReminderEngineTests(TestCase):
 
     def test_admin_job_run_records_last_run_and_failure_count(self):
         output = StringIO()
-        with (
-            patch("reminders.services.timezone.localdate", return_value=self.run_date),
-            patch(
-                "reminders.services.send_mail",
-                side_effect=smtplib.SMTPException("mail unavailable"),
-            ),
-        ):
-            call_command("send_due_reminders", stdout=output)
+        with override_settings(OPERATIONS_ALERT_EMAIL="ops@example.com"):
+            with (
+                patch(
+                    "reminders.services.timezone.localdate",
+                    return_value=self.run_date,
+                ),
+                patch(
+                    "reminders.services.send_mail",
+                    side_effect=smtplib.SMTPException("mail unavailable"),
+                ),
+                patch(
+                    "reminders.management.commands.send_due_reminders.send_mail",
+                    return_value=1,
+                ) as send_alert,
+                self.assertRaises(CommandError),
+            ):
+                call_command("send_due_reminders", stdout=output)
 
         job_run = ReminderJobRun.objects.latest("started_at")
         self.assertIn(ReminderJobRun, admin.site._registry)
         self.assertEqual(job_run.status, ReminderJobRun.Status.COMPLETED)
         self.assertIsNotNone(job_run.finished_at)
         self.assertEqual(job_run.failure_count, 1)
+        send_alert.assert_called_once()
+        self.assertEqual(send_alert.call_args.kwargs["recipient_list"], ["ops@example.com"])
+
+    def test_unexpected_command_failure_is_alerted_and_remains_visible(self):
+        with (
+            override_settings(OPERATIONS_ALERT_EMAIL="ops@example.com"),
+            patch(
+                "reminders.management.commands.send_due_reminders.process_due_reminders",
+                side_effect=RuntimeError("database operation failed"),
+            ),
+            patch(
+                "reminders.management.commands.send_due_reminders.send_mail",
+                return_value=1,
+            ) as send_alert,
+            self.assertRaisesRegex(RuntimeError, "database operation failed"),
+        ):
+            call_command("send_due_reminders")
+
+        job_run = ReminderJobRun.objects.latest("started_at")
+        self.assertEqual(job_run.status, ReminderJobRun.Status.FAILED)
+        self.assertEqual(job_run.failure_count, 1)
+        send_alert.assert_called_once()

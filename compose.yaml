@@ -34,6 +34,8 @@ services:
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-YaadCha <noreply@yaadcha.local>}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      OPERATIONS_ALERT_EMAIL: ${OPERATIONS_ALERT_EMAIL:-}
+      REST_FRAMEWORK_NUM_PROXIES: ${REST_FRAMEWORK_NUM_PROXIES:-0}
     ports:
       - "8000:8000"
     depends_on:

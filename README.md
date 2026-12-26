@@ -54,6 +54,12 @@ Local development uses SQLite by default. Docker Compose connects Django to Post
 
 API authentication uses Django sessions and CSRF protection. Emails print to the backend console by default; configure SMTP values in `.env` to send them. Password-reset links target `FRONTEND_URL/reset-password`, where a frontend can collect the new password and submit the confirmation request.
 
+Authenticated list endpoints use page-number pagination (`page` and optional `page_size`, capped at 100); responses include `count`, `next`, `previous`, and `results`. Documents can be filtered with `document_type` (ID), `channel` (`email`, `sms`, or `both`), and `expiry_status` (`upcoming`, `today`, or `overdue`). Reminder logs support `document` (ID), `channel`, `status`, and `expiry_status`.
+
+Public authentication endpoints have IP-based rate limits: login and email verification allow 5 requests/minute; registration allows 5/hour; verification resend and password-reset requests allow 3/hour; password-reset confirmation allows 5/hour. Configure `REST_FRAMEWORK_NUM_PROXIES` to the number of trusted reverse proxies in front of Django so client IPs are identified correctly; it defaults to `0`.
+
+Set `OPERATIONS_ALERT_EMAIL` to receive an email when reminder deliveries fail or the command stops unexpectedly. Configure SMTP for real delivery; otherwise Django's console backend prints the alert locally. Reminder delivery failures and unexpected command errors produce a non-zero command exit so the host scheduler can also detect them. If the recipient is unset, the command logs and reports that fact rather than implying an alert was sent.
+
 ### Run tests
 
 From the repository root:

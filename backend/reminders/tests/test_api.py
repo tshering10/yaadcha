@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -54,9 +54,56 @@ class ReminderApiTests(APITestCase):
         response = self.client.get("/api/documents/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual([item["id"] for item in response.data], [self.user_document.id])
+        self.assertEqual(
+            [item["id"] for item in response.data["results"]],
+            [self.user_document.id],
+        )
         response = self.client.get(f"/api/documents/{self.other_document.id}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_document_filters_are_validated_and_owner_scoped(self):
+        self.client.force_authenticate(self.user)
+        other_document = UserDocument.objects.create(
+            user=self.user,
+            document_type=DocumentType.objects.create(name="Driver licence"),
+            expiry_date=date(2020, 1, 1),
+        )
+
+        response = self.client.get(
+            "/api/documents/",
+            {
+                "document_type": self.document_type.id,
+                "channel": UserDocument.Channel.EMAIL,
+                "expiry_status": "upcoming",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            [item["id"] for item in response.data["results"]],
+            [self.user_document.id],
+        )
+        self.assertNotIn(other_document.id, [item["id"] for item in response.data["results"]])
+
+        response = self.client.get("/api/documents/?channel=carrier-pigeon")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_document_lists_are_paginated_with_capped_page_size(self):
+        self.client.force_authenticate(self.user)
+        for day in range(105):
+            UserDocument.objects.create(
+                user=self.user,
+                document_type=self.document_type,
+                expiry_date=date(2030, 1, 1) + timedelta(days=day),
+            )
+
+        response = self.client.get("/api/documents/?page_size=1000")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 106)
+        self.assertEqual(len(response.data["results"]), 100)
+        self.assertIsNotNone(response.data["next"])
 
     def test_user_document_creation_uses_authenticated_user(self):
         self.client.force_authenticate(self.user)
@@ -206,7 +253,26 @@ class ReminderApiTests(APITestCase):
         response = self.client.get("/api/reminder-logs/")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual([item["id"] for item in response.data], [self.user_log.id])
+        self.assertEqual(
+            [item["id"] for item in response.data["results"]],
+            [self.user_log.id],
+        )
+
+    def test_reminder_logs_can_be_filtered_by_status_and_expiry(self):
+        self.user_log.status = ReminderLog.Status.SENT
+        self.user_log.save(update_fields=("status",))
+        self.client.force_authenticate(self.user)
+
+        response = self.client.get(
+            "/api/reminder-logs/?channel=email&status=sent&expiry_status=upcoming"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], self.user_log.id)
+
+        response = self.client.get("/api/reminder-logs/?status=not-a-status")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_reminder_logs_are_read_only(self):
         self.client.force_authenticate(self.user)

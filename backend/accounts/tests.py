@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
 from django.core import mail
 from django.utils import timezone
 from rest_framework import status
@@ -14,6 +15,10 @@ from reminders.models import DocumentType, UserDocument
 
 class AccountApiTests(APITestCase):
     password = "S0mething-secure-with-symbols!"
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
 
     def _verification_code_from_email(self):
         match = re.search(r"\b(\d{6})\b", mail.outbox[-1].body)
@@ -222,6 +227,21 @@ class AccountApiTests(APITestCase):
             HTTP_X_CSRFTOKEN=response.data["csrfToken"],
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_login_is_rate_limited(self):
+        user = self._create_verified_user()
+        for _ in range(5):
+            response = self.client.post(
+                "/api/auth/login/",
+                {"email": user.email, "password": "incorrect-password"},
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": "incorrect-password"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
     def test_account_deletion_removes_owned_documents(self):
         user = self._create_verified_user()

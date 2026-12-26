@@ -88,6 +88,7 @@ class CsrfTokenView(APIView):
 class RegistrationView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_register"
 
     def post(self, request):
         serializer = RegistrationSerializer(data=request.data)
@@ -105,6 +106,7 @@ class RegistrationView(CsrfProtectedAPIView):
 class ResendVerificationView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_resend_verification"
 
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -120,6 +122,7 @@ class ResendVerificationView(CsrfProtectedAPIView):
 class VerifyEmailView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_verify_email"
 
     def post(self, request):
         serializer = EmailVerificationSerializer(data=request.data)
@@ -167,6 +170,7 @@ class VerifyEmailView(CsrfProtectedAPIView):
 class LoginView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_login"
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -208,6 +212,7 @@ class LogoutView(CsrfProtectedAPIView):
 class PasswordResetRequestView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_password_reset"
 
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -241,6 +246,7 @@ class PasswordResetRequestView(CsrfProtectedAPIView):
 class PasswordResetConfirmView(CsrfProtectedAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
+    throttle_scope = "auth_password_reset_confirm"
 
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
