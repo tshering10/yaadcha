@@ -36,11 +36,28 @@ python backend\manage.py runserver
 
 Local development uses SQLite by default. Docker Compose connects Django to PostgreSQL.
 
+## Frontend setup
+
+The frontend uses Next.js App Router, React, TypeScript, and Tailwind CSS. Use
+Node.js 20.9 or newer. From the repository root:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. Run `npm run lint`, `npm run typecheck`, and
+`npm run build` from `frontend/` to validate changes. The public landing page is
+in place, as are login and registration with email verification and the
+session-authenticated user dashboard. See the
+[frontend README](./frontend/README.md) for the source structure.
+
 ## Initial API endpoints
 
 - `GET /api/auth/csrf/` returns the CSRF token needed for session-authenticated browser requests.
 - `POST /api/auth/register/` creates an account and emails a six-digit email-verification code. The optional phone field accepts Nepal mobile numbers and stores them in `+977` format.
-- `POST /api/auth/verify-email/` accepts `email` and `code`; codes expire after 10 minutes and allow five attempts. `POST /api/auth/resend-verification/` sends a new code without disclosing account existence.
+- `POST /api/auth/verify-email/` accepts `email` and `code`; codes expire after 10 minutes and allow five attempts. Successful verification starts an authenticated session, so the frontend can send the user directly to the dashboard. `POST /api/auth/resend-verification/` sends a new code without disclosing account existence.
 - `POST /api/auth/login/` and `POST /api/auth/logout/` create and end a Django session. Login requires a verified email.
 - `POST /api/auth/password-reset/` requests a reset link; `POST /api/auth/password-reset-confirm/` accepts `uid`, `token`, and `new_password`.
 - `DELETE /api/users/me/` deletes the authenticated account and its documents.
@@ -83,4 +100,5 @@ Rules may use positive `days_before` values for pre-expiry reminders, zero for e
 
 Schedule this command once daily with the host's scheduler (for example, Windows Task Scheduler or cron). Scheduling is not started by the web container itself. Email uses the configured Django backend: console output by default, or SMTP when configured in `.env`.
 
-The API now supports BS date conversion, but the frontend BS/AD picker, SMS demo label, and renewal button remain Phase 4 UI work.
+The frontend dashboard includes BS/AD expiry-date entry, renewal updates, and
+an explicit SMS demo-mode label. SMS delivery itself remains simulated.

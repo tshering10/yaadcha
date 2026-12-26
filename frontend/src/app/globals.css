@@ -1,0 +1,36 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/playfair-display";
+@import "@fontsource-variable/spline-sans-mono";
+@import "tailwindcss";
+
+@theme inline {
+  --color-ivory: #f7f3eb;
+  --color-paper: #fffefa;
+  --color-beige: #eae2d5;
+  --color-ink: #22211f;
+  --color-stone: #605e5b;
+  --color-muted: #484644;
+  --color-line: #cac6c2;
+  --color-terracotta: #c66a45;
+  --color-terracotta-deep: #984725;
+  --color-gold: #c5a46d;
+  --color-gold-wash: #ffeed8;
+  --font-sans: "Inter Variable", Arial, sans-serif;
+  --font-serif: "Playfair Display Variable", Georgia, serif;
+  --font-mono: "Spline Sans Mono Variable", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: #f7f3eb;
+  color: #22211f;
+  font-family: "Inter Variable", Arial, sans-serif;
+}
