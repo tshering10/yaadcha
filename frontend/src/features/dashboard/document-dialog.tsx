@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 
-import { postApi } from "@/lib/api";
+import { deleteApi, patchApi, postApi } from "@/lib/api";
 import type { DocumentType, UserDocument } from "./types";
 
 interface DocumentDialogProps {
   documentRecord: UserDocument | null;
   documentTypes: DocumentType[];
+  mode: "edit" | "renew";
   open: boolean;
   smsConsent: boolean;
   onClose: () => void;
@@ -21,13 +22,16 @@ const inputClass =
 export function DocumentDialog({
   documentRecord,
   documentTypes,
+  mode,
   open,
   smsConsent,
   onClose,
   onSaved,
 }: DocumentDialogProps) {
   const [dateMode, setDateMode] = useState<"ad" | "bs">("ad");
-  const [channel, setChannel] = useState<UserDocument["channel"]>("email");
+  const [channel, setChannel] = useState<UserDocument["channel"]>(
+    documentRecord?.channel ?? "email",
+  );
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
@@ -91,19 +95,23 @@ export function DocumentDialog({
     const datePayload = { [dateField]: dateValue };
 
     try {
-      if (documentRecord) {
+      if (documentRecord && mode === "renew") {
         await postApi(
           `/api/documents/${documentRecord.id}/mark_renewed/`,
           datePayload,
         );
       } else {
-        const payload: Record<string, unknown> = {
-          document_type: Number(formData.get("document-type")),
-          nickname: String(formData.get("nickname") ?? "").trim(),
-          channel,
-          ...datePayload,
-        };
-        await postApi("/api/documents/", payload);
+        const payload: Record<string, unknown> = { ...datePayload };
+        if (!documentRecord || mode === "edit") {
+          payload.document_type = Number(formData.get("document-type"));
+          payload.nickname = String(formData.get("nickname") ?? "").trim();
+          payload.channel = channel;
+        }
+        if (documentRecord) {
+          await patchApi(`/api/documents/${documentRecord.id}/`, payload);
+        } else {
+          await postApi("/api/documents/", payload);
+        }
       }
       onClose();
       onSaved();
@@ -112,6 +120,33 @@ export function DocumentDialog({
         submitError instanceof Error
           ? submitError.message
           : "We could not save this document. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (
+      !documentRecord ||
+      !window.confirm(
+        `Delete ${documentRecord.nickname || "this document"}? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setSubmitting(true);
+    try {
+      await deleteApi(`/api/documents/${documentRecord.id}/`);
+      onClose();
+      onSaved();
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "We could not delete this document. Please try again.",
       );
     } finally {
       setSubmitting(false);
@@ -144,17 +179,27 @@ export function DocumentDialog({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.12em] text-terracotta-deep">
-              {documentRecord ? "Renewal update" : "Your renewal ledger"}
+              {documentRecord
+                ? mode === "renew"
+                  ? "Renewal update"
+                  : "Document details"
+                : "Your renewal ledger"}
             </p>
             <h2
               className="mt-2 font-serif text-2xl font-semibold tracking-[-0.02em] text-ink"
               id="document-dialog-title"
             >
-              {documentRecord ? "Update expiry date" : "Add a document"}
+              {documentRecord
+                ? mode === "renew"
+                  ? "Update expiry date"
+                  : "Edit document"
+                : "Add a document"}
             </h2>
             <p className="mt-1 text-sm leading-5 text-muted">
               {documentRecord
-                ? `Enter the new expiry date for ${documentRecord.nickname || "this document"}.`
+                ? mode === "renew"
+                  ? `Enter the new expiry date for ${documentRecord.nickname || "this document"}.`
+                  : "Update the saved details and reminder channel."
                 : "Keep the next important date in one calm, reliable place."}
             </p>
           </div>
@@ -169,13 +214,13 @@ export function DocumentDialog({
         </div>
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-          {!documentRecord && (
+          {(!documentRecord || mode === "edit") && (
             <>
               <label className="block space-y-1.5 text-sm font-medium text-ink" htmlFor="document-type">
                 Document type
                 <select
                   className={inputClass}
-                  defaultValue=""
+                  defaultValue={documentRecord?.document_type ?? ""}
                   id="document-type"
                   name="document-type"
                   required
@@ -199,6 +244,7 @@ export function DocumentDialog({
                   maxLength={100}
                   name="nickname"
                   placeholder="e.g. Family car"
+                  defaultValue={documentRecord?.nickname ?? ""}
                 />
               </label>
             </>
@@ -246,7 +292,7 @@ export function DocumentDialog({
             </p>
           </fieldset>
 
-          {!documentRecord && (
+          {(!documentRecord || mode === "edit") && (
             <label className="block space-y-1.5 text-sm font-medium text-ink" htmlFor="reminder-channel">
               Reminder channel
               <select
@@ -286,6 +332,16 @@ export function DocumentDialog({
           )}
 
           <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+            {documentRecord && mode === "edit" && (
+              <button
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-terracotta bg-paper px-4 text-sm font-medium text-terracotta-deep hover:bg-[#ffede7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60 sm:mr-auto"
+                disabled={submitting}
+                onClick={() => void handleDelete()}
+                type="button"
+              >
+                Delete document
+              </button>
+            )}
             <button
               className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-paper px-4 text-sm font-medium text-ink hover:bg-beige focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
               onClick={onClose}
@@ -301,7 +357,9 @@ export function DocumentDialog({
               {submitting
                 ? "Saving…"
                 : documentRecord
-                  ? "Save new date"
+                  ? mode === "renew"
+                    ? "Save new date"
+                    : "Save changes"
                   : "Add document"}
             </button>
           </div>

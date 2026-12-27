@@ -1,60 +1,16 @@
 import {
-  Bike,
-  BookOpen,
   CalendarDays,
-  CarFront,
-  ContactRound,
-  FolderOpen,
   Mail,
   MessageSquare,
   RefreshCw,
-  Shield,
 } from "lucide-react";
 import Link from "next/link";
 
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
+import { DocumentTypeGrid } from "./document-type-grid";
 import { RenewalPreview } from "./renewal-preview";
-
-const documentTypes = [
-  {
-    icon: BookOpen,
-    name: "Passport",
-    detail: "Keep passport expiry dates visible and plan ahead for renewal.",
-    note: "5–10 yr cycle",
-  },
-  {
-    icon: ContactRound,
-    name: "Citizenship certificate",
-    detail: "Keep important identity records and related dates together.",
-    note: "Vital record",
-  },
-  {
-    icon: CarFront,
-    name: "Driving licence",
-    detail: "Track licence renewals and keep the next due date close at hand.",
-    note: "5 yr cycle",
-  },
-  {
-    icon: Bike,
-    name: "Vehicle bluebook",
-    detail: "Remember annual tax and renewal dates for your vehicle.",
-    note: "Annual tax",
-  },
-  {
-    icon: Shield,
-    name: "Insurance",
-    detail: "Keep policy renewal dates for vehicle, health, and life cover.",
-    note: "Annual / term",
-  },
-  {
-    icon: FolderOpen,
-    name: "Other documents",
-    detail: "Add tax, property, professional, and other personal records.",
-    note: "Your own list",
-  },
-];
 
 const features = [
   {
@@ -228,32 +184,7 @@ export function LandingPage() {
               </p>
             </div>
 
-            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {documentTypes.map(({ icon: Icon, name, detail, note }) => (
-                <li
-                  className="min-h-[150px] rounded-lg border border-line bg-paper p-5 transition-colors hover:border-gold"
-                  key={name}
-                >
-                  <div className="flex items-center justify-between gap-4">
-                    <Icon
-                      aria-hidden="true"
-                      className="text-terracotta-deep"
-                      size={20}
-                      strokeWidth={1.8}
-                    />
-                    <span className="font-mono text-[11px] text-stone">
-                      {note}
-                    </span>
-                  </div>
-                  <h3 className="mt-4 text-[15px] font-semibold text-ink">
-                    {name}
-                  </h3>
-                  <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
-                    {detail}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <DocumentTypeGrid />
           </div>
         </section>
 

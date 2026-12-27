@@ -17,6 +17,11 @@ export interface CurrentUser {
 export interface DocumentType {
   id: number;
   name: string;
+  requirements?: string;
+  renewal_office?: string;
+  source?: string;
+  last_checked?: string | null;
+  is_active?: boolean;
 }
 
 export interface UserDocument {

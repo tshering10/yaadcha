@@ -9,36 +9,50 @@ import {
   Settings2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 
 import { Brand, CompactBrand } from "@/components/brand";
 import type { CurrentUser } from "./types";
 
 const navigation = [
-  { href: "#overview", label: "Overview", icon: LayoutDashboard },
-  { href: "#documents", label: "My documents", icon: FolderClosed },
-  { href: "#reminders", label: "Reminder history", icon: FileClock },
-  { href: "#account", label: "Settings", icon: Settings2 },
+  { href: "/dashboard", key: "overview", label: "Overview", icon: LayoutDashboard },
+  {
+    href: "/dashboard/documents",
+    key: "documents",
+    label: "My documents",
+    icon: FolderClosed,
+  },
+  {
+    href: "/dashboard/reminders",
+    key: "reminders",
+    label: "Reminders",
+    icon: FileClock,
+  },
+  {
+    href: "/dashboard/settings",
+    key: "settings",
+    label: "Settings",
+    icon: Settings2,
+  },
 ] as const;
 
 interface DashboardSidebarProps {
-  activeSection: string;
+  activePage: string;
   documentCount: number;
   isOpen: boolean;
   isLoggingOut: boolean;
   onClose: () => void;
   onLogout: () => void;
-  onNavigate: (section: string) => void;
   user: CurrentUser;
 }
 
 export function DashboardSidebar({
-  activeSection,
+  activePage,
   documentCount,
   isOpen,
   isLoggingOut,
   onClose,
   onLogout,
-  onNavigate,
   user,
 }: DashboardSidebarProps) {
   const initials = user.name
@@ -65,7 +79,7 @@ export function DashboardSidebar({
         }`}
       >
         <div className="flex items-center justify-between md:hidden lg:flex">
-          <Brand />
+          <Brand href="/dashboard" />
           <button
             aria-label="Close navigation"
             className="inline-flex size-10 items-center justify-center rounded-md text-muted hover:bg-paper md:hidden"
@@ -76,18 +90,17 @@ export function DashboardSidebar({
           </button>
         </div>
         <div className="hidden justify-center md:flex lg:hidden">
-          <CompactBrand />
+          <CompactBrand href="/dashboard" />
         </div>
 
         <nav
           aria-label="Dashboard navigation"
           className="mt-9 space-y-1 md:mt-7 lg:mt-9"
         >
-          {navigation.map(({ href, icon: Icon, label }) => {
-            const section = href.slice(1);
-            const active = activeSection === section;
+          {navigation.map(({ href, icon: Icon, key, label }) => {
+            const active = activePage === key;
             return (
-              <a
+              <Link
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 items-center gap-3 rounded-md border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                   active
@@ -95,9 +108,8 @@ export function DashboardSidebar({
                       : "border-transparent text-muted hover:bg-paper/70 hover:text-ink"
                 } md:justify-center md:px-0 lg:justify-start lg:px-3`}
                 href={href}
-                key={href}
+                key={key}
                 onClick={() => {
-                  onNavigate(section);
                   onClose();
                 }}
               >
@@ -110,7 +122,7 @@ export function DashboardSidebar({
                 <span className="md:sr-only lg:not-sr-only lg:flex-1">
                   {label}
                 </span>
-                {section === "documents" && (
+                {key === "documents" && (
                   <span className="hidden font-mono text-xs text-stone lg:inline">
                     {documentCount}
                   </span>
@@ -121,7 +133,7 @@ export function DashboardSidebar({
                     className="hidden size-1.5 rounded-full bg-terracotta lg:inline-block"
                   />
                 )}
-              </a>
+              </Link>
             );
           })}
         </nav>
@@ -165,7 +177,7 @@ export function MobileDashboardHeader({
 }) {
   return (
     <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-ivory/95 px-4 backdrop-blur md:hidden">
-      <Brand />
+      <Brand href="/dashboard" />
       <button
         aria-label="Open navigation"
         className="inline-flex size-11 items-center justify-center rounded-md border border-line bg-paper text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"

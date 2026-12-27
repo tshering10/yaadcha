@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowRight,
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -16,10 +15,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { Brand } from "@/components/brand";
 import { ApiError, getApi, postApiAction } from "@/lib/api";
+import { AccountSettings } from "./account-settings";
 import { DashboardSidebar, MobileDashboardHeader } from "./dashboard-sidebar";
 import { DocumentDialog } from "./document-dialog";
 import type {
@@ -31,6 +31,33 @@ import type {
 } from "./types";
 
 const DOCUMENT_PAGE_SIZE = 8;
+const REMINDER_PAGE_SIZE = 20;
+
+interface DocumentFilters {
+  document_type: string;
+  channel: string;
+  expiry_status: string;
+}
+
+interface ReminderFilters {
+  document: string;
+  channel: string;
+  status: string;
+  expiry_status: string;
+}
+
+const EMPTY_DOCUMENT_FILTERS: DocumentFilters = {
+  document_type: "",
+  channel: "",
+  expiry_status: "",
+};
+
+const EMPTY_REMINDER_FILTERS: ReminderFilters = {
+  document: "",
+  channel: "",
+  status: "",
+  expiry_status: "",
+};
 
 interface DashboardData {
   user: CurrentUser;
@@ -39,10 +66,35 @@ interface DashboardData {
   overdueCount: number;
   nextUpcoming: UserDocument | null;
   documentTypes: DocumentType[];
-  reminders: ReminderLog[];
+  reminders: ApiPage<ReminderLog>;
 }
 
-async function fetchDashboardData(page: number): Promise<DashboardData> {
+async function fetchDashboardData(
+  page: number,
+  documentFilters: DocumentFilters = EMPTY_DOCUMENT_FILTERS,
+  reminderPage = 1,
+  reminderFilters: ReminderFilters = EMPTY_REMINDER_FILTERS,
+): Promise<DashboardData> {
+  const documentQuery = new URLSearchParams({
+    page: String(page),
+    page_size: String(DOCUMENT_PAGE_SIZE),
+  });
+  Object.entries(documentFilters).forEach(([key, value]) => {
+    if (value) {
+      documentQuery.set(key, value);
+    }
+  });
+
+  const reminderQuery = new URLSearchParams({
+    page: String(reminderPage),
+    page_size: String(REMINDER_PAGE_SIZE),
+  });
+  Object.entries(reminderFilters).forEach(([key, value]) => {
+    if (value) {
+      reminderQuery.set(key, value);
+    }
+  });
+
   const [
     user,
     documents,
@@ -54,7 +106,7 @@ async function fetchDashboardData(page: number): Promise<DashboardData> {
   ] = await Promise.all([
       getApi<CurrentUser>("/api/users/me/"),
       getApi<ApiPage<UserDocument>>(
-        `/api/documents?page=${page}&page_size=${DOCUMENT_PAGE_SIZE}`,
+        `/api/documents?${documentQuery.toString()}`,
       ),
       getApi<ApiPage<UserDocument>>(
         "/api/documents?expiry_status=today&page_size=1",
@@ -66,7 +118,9 @@ async function fetchDashboardData(page: number): Promise<DashboardData> {
         "/api/documents?expiry_status=overdue&page_size=1",
       ),
       getApi<ApiPage<DocumentType>>("/api/document-types?page_size=100"),
-      getApi<ApiPage<ReminderLog>>("/api/reminder-logs?page_size=5"),
+      getApi<ApiPage<ReminderLog>>(
+        `/api/reminder-logs?${reminderQuery.toString()}`,
+      ),
     ]);
 
   return {
@@ -76,7 +130,7 @@ async function fetchDashboardData(page: number): Promise<DashboardData> {
     overdueCount: overdue.count,
     nextUpcoming: dueToday.results[0] ?? upcoming.results[0] ?? null,
     documentTypes: documentTypes.results,
-    reminders: reminders.results,
+    reminders,
   };
 }
 
@@ -225,6 +279,15 @@ function LoadingState() {
 
 export function DashboardPage() {
   const router = useRouter();
+  const pathname = usePathname();
+  const currentPage =
+    pathname === "/dashboard/documents"
+      ? "documents"
+      : pathname === "/dashboard/reminders"
+        ? "reminders"
+        : pathname === "/dashboard/settings"
+          ? "settings"
+          : "overview";
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -232,19 +295,41 @@ export function DashboardPage() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [documentPage, setDocumentPage] = useState(1);
+  const [reminderPage, setReminderPage] = useState(1);
+  const [documentFilters, setDocumentFilters] = useState(EMPTY_DOCUMENT_FILTERS);
+  const [reminderFilters, setReminderFilters] = useState(EMPTY_REMINDER_FILTERS);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [documentToRenew, setDocumentToRenew] =
     useState<UserDocument | null>(null);
+  const [documentDialogMode, setDocumentDialogMode] =
+    useState<"edit" | "renew">("renew");
+  const [selectedReminder, setSelectedReminder] = useState<ReminderLog | null>(
+    null,
+  );
+  const [reminderDetailError, setReminderDetailError] = useState("");
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("overview");
 
-  const loadDashboard = useCallback(async (page: number) => {
+  const loadDashboard = useCallback(
+    async (
+      page: number,
+      docsFilter = documentFilters,
+      logsPage = reminderPage,
+      logsFilter = reminderFilters,
+    ) => {
     setIsLoading(true);
     setError("");
     try {
-      const dashboardData = await fetchDashboardData(page);
+      const dashboardData = await fetchDashboardData(
+        page,
+        docsFilter,
+        logsPage,
+        logsFilter,
+      );
       setData(dashboardData);
       setDocumentPage(page);
+      setReminderPage(logsPage);
+      setDocumentFilters(docsFilter);
+      setReminderFilters(logsFilter);
       setIsSignedOut(false);
     } catch (loadError) {
       if (
@@ -262,7 +347,9 @@ export function DashboardPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+    },
+    [documentFilters, reminderFilters, reminderPage],
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -326,12 +413,48 @@ export function DashboardPage() {
 
   function openAddDialog() {
     setDocumentToRenew(null);
+    setDocumentDialogMode("edit");
     setDialogOpen(true);
   }
 
   function openRenewDialog(document: UserDocument) {
     setDocumentToRenew(document);
+    setDocumentDialogMode("renew");
     setDialogOpen(true);
+  }
+
+  async function openEditDialog(document: UserDocument) {
+    setError("");
+    try {
+      const fullDocument = await getApi<UserDocument>(
+        `/api/documents/${document.id}/`,
+      );
+      setDocumentToRenew(fullDocument);
+      setDocumentDialogMode("edit");
+      setDialogOpen(true);
+    } catch (detailError) {
+      setError(
+        detailError instanceof Error
+          ? detailError.message
+          : "We could not load this document. Please try again.",
+      );
+    }
+  }
+
+  async function openReminderDetails(reminder: ReminderLog) {
+    setReminderDetailError("");
+    try {
+      const details = await getApi<ReminderLog>(
+        `/api/reminder-logs/${reminder.id}/`,
+      );
+      setSelectedReminder(details);
+    } catch (detailError) {
+      setReminderDetailError(
+        detailError instanceof Error
+          ? detailError.message
+          : "We could not load this reminder. Please try again.",
+      );
+    }
   }
 
   if (isSignedOut) {
@@ -360,13 +483,12 @@ export function DashboardPage() {
     <div className="h-dvh overflow-hidden bg-ivory">
       {data && (
         <DashboardSidebar
-          activeSection={activeSection}
+          activePage={currentPage}
           documentCount={data.documents.count}
           isLoggingOut={isLoggingOut}
           isOpen={mobileNavigationOpen}
           onClose={() => setMobileNavigationOpen(false)}
           onLogout={() => void handleLogout()}
-          onNavigate={setActiveSection}
           user={data.user}
         />
       )}
@@ -412,7 +534,8 @@ export function DashboardPage() {
             </section>
           ) : data ? (
             <>
-              <section id="overview" className="scroll-mt-20">
+              {currentPage === "overview" && (
+              <section id="overview">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm font-medium text-terracotta-deep">
                     Good {greetingPeriod()}, {data.user.name.split(/\s+/)[0]}.
@@ -473,6 +596,7 @@ export function DashboardPage() {
                   />
                 </div>
               </section>
+              )}
 
               {error && (
                 <p
@@ -491,6 +615,37 @@ export function DashboardPage() {
                 </p>
               )}
 
+              {currentPage !== "overview" && (
+                <PageHeading
+                  description={
+                    currentPage === "documents"
+                      ? "Keep names, expiry dates, and reminder preferences together."
+                      : currentPage === "reminders"
+                        ? "Review the latest email delivery and SMS demo activity."
+                        : "Review your profile and reminder preferences."
+                  }
+                  title={
+                    currentPage === "documents"
+                      ? "My documents"
+                      : currentPage === "reminders"
+                        ? "Reminder history"
+                        : "Settings"
+                  }
+                >
+                  {currentPage === "documents" && (
+                    <button
+                      className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-medium text-paper transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold sm:w-auto"
+                      onClick={openAddDialog}
+                      type="button"
+                    >
+                      <Plus aria-hidden="true" size={17} />
+                      Add document
+                    </button>
+                  )}
+                </PageHeading>
+              )}
+
+              {currentPage === "overview" && (
               <section className="mt-10" aria-labelledby="coming-up-title">
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div>
@@ -504,14 +659,13 @@ export function DashboardPage() {
                       Coming up
                     </h2>
                   </div>
-                  <a
+                  <Link
                     className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-muted underline decoration-gold underline-offset-4 hover:text-terracotta-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                    href="#documents"
-                    onClick={() => setActiveSection("documents")}
+                    href="/dashboard/documents"
                   >
                     View documents
                     <ArrowRight aria-hidden="true" size={15} />
-                  </a>
+                  </Link>
                 </div>
 
                 {data.documents.results.length ? (
@@ -583,21 +737,101 @@ export function DashboardPage() {
                   </div>
                 )}
               </section>
+              )}
 
+              {currentPage === "documents" && (
               <section
                 className="mt-10 scroll-mt-20"
-                id="documents"
                 aria-labelledby="documents-title"
               >
                 <SectionHeading
                   id="documents-title"
                   eyebrow="Your personal archive"
-                  title="My documents"
+                  title="All documents"
                 >
-                  <span className="hidden font-mono text-xs text-stone sm:inline">
+                  <span className="font-mono text-xs text-stone">
                     {data.documents.count} total
                   </span>
                 </SectionHeading>
+
+                <form
+                  className="mt-4 grid gap-3 rounded-lg border border-line bg-paper p-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_auto_auto]"
+                  key={`${documentFilters.document_type}:${documentFilters.channel}:${documentFilters.expiry_status}`}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    const filters: DocumentFilters = {
+                      document_type: String(form.get("document_type") ?? ""),
+                      channel: String(form.get("channel") ?? ""),
+                      expiry_status: String(form.get("expiry_status") ?? ""),
+                    };
+                    void loadDashboard(1, filters, 1, reminderFilters);
+                  }}
+                >
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Document type
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={documentFilters.document_type}
+                      name="document_type"
+                    >
+                      <option value="">All types</option>
+                      {data.documentTypes.map((type) => (
+                        <option key={type.id} value={type.id}>
+                          {type.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Reminder channel
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={documentFilters.channel}
+                      name="channel"
+                    >
+                      <option value="">All channels</option>
+                      <option value="email">Email</option>
+                      <option value="sms">SMS</option>
+                      <option value="both">Email + SMS</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Expiry
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={documentFilters.expiry_status}
+                      name="expiry_status"
+                    >
+                      <option value="">Any date</option>
+                      <option value="upcoming">Upcoming</option>
+                      <option value="today">Due today</option>
+                      <option value="overdue">Overdue</option>
+                    </select>
+                  </label>
+                  <button
+                    className="inline-flex min-h-10 self-end items-center justify-center rounded-md bg-ink px-4 text-sm font-medium text-paper hover:bg-muted disabled:opacity-60"
+                    disabled={isLoading}
+                    type="submit"
+                  >
+                    Apply filters
+                  </button>
+                  <button
+                    className="inline-flex min-h-10 self-end items-center justify-center rounded-md border border-line bg-paper px-4 text-sm font-medium text-ink hover:bg-beige disabled:opacity-60"
+                    disabled={isLoading}
+                    onClick={() =>
+                      void loadDashboard(
+                        1,
+                        EMPTY_DOCUMENT_FILTERS,
+                        1,
+                        reminderFilters,
+                      )
+                    }
+                    type="button"
+                  >
+                    Clear
+                  </button>
+                </form>
 
                 {data.documents.results.length ? (
                   <>
@@ -660,10 +894,10 @@ export function DashboardPage() {
                                 <td className="px-4 py-3.5 text-right">
                                   <button
                                     className="min-h-10 rounded-md px-3 text-sm font-medium text-ink underline decoration-gold underline-offset-4 hover:text-terracotta-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                                    onClick={() => openRenewDialog(document)}
+                                    onClick={() => void openEditDialog(document)}
                                     type="button"
                                   >
-                                    Update date
+                                    Edit
                                   </button>
                                 </td>
                               </tr>
@@ -707,10 +941,10 @@ export function DashboardPage() {
                               </div>
                               <button
                                 className="inline-flex min-h-10 items-center rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-beige focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
-                                onClick={() => openRenewDialog(document)}
+                                onClick={() => void openEditDialog(document)}
                                 type="button"
                               >
-                                Update date
+                                Edit
                               </button>
                             </div>
                             <div className="mt-2">
@@ -755,24 +989,127 @@ export function DashboardPage() {
                   <EmptyDocuments onAdd={openAddDialog} />
                 )}
               </section>
+              )}
 
+              {currentPage === "reminders" && (
               <section
                 className="mt-10 scroll-mt-20"
-                id="reminders"
                 aria-labelledby="reminders-title"
               >
                 <SectionHeading
                   eyebrow="A clear record of what happened"
                   id="reminders-title"
-                  title="Reminder history"
+                  title="Reminder activity"
                 >
                   <span className="font-mono text-xs text-stone">
-                    Latest activity
+                    {data.reminders.count} total
                   </span>
                 </SectionHeading>
+
+                <form
+                  className="mt-4 grid gap-3 rounded-lg border border-line bg-paper p-4 sm:grid-cols-2 lg:grid-cols-5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    const filters: ReminderFilters = {
+                      document: String(form.get("document") ?? "").trim(),
+                      channel: String(form.get("channel") ?? ""),
+                      status: String(form.get("status") ?? ""),
+                      expiry_status: String(form.get("expiry_status") ?? ""),
+                    };
+                    void loadDashboard(1, documentFilters, 1, filters);
+                  }}
+                >
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Document ID
+                    <input
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={reminderFilters.document}
+                      min="1"
+                      name="document"
+                      placeholder="Any document"
+                      type="number"
+                    />
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Channel
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={reminderFilters.channel}
+                      name="channel"
+                    >
+                      <option value="">All channels</option>
+                      <option value="email">Email</option>
+                      <option value="sms">SMS</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Delivery status
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={reminderFilters.status}
+                      name="status"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="pending">Pending</option>
+                      <option value="sent">Sent</option>
+                      <option value="simulated">Simulated</option>
+                      <option value="failed">Failed</option>
+                      <option value="skipped">Skipped</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-xs font-medium text-muted">
+                    Expiry
+                    <select
+                      className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink"
+                      defaultValue={reminderFilters.expiry_status}
+                      name="expiry_status"
+                    >
+                      <option value="">Any date</option>
+                      <option value="upcoming">Upcoming</option>
+                      <option value="today">Due today</option>
+                      <option value="overdue">Overdue</option>
+                    </select>
+                  </label>
+                  <div className="flex items-end gap-2">
+                    <button
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-md bg-ink px-3 text-sm font-medium text-paper hover:bg-muted disabled:opacity-60"
+                      disabled={isLoading}
+                      type="submit"
+                    >
+                      Filter
+                    </button>
+                    <button
+                      className="inline-flex min-h-10 items-center justify-center rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:bg-beige disabled:opacity-60"
+                      disabled={isLoading}
+                      onClick={(event) => {
+                        event.currentTarget.form
+                          ?.querySelectorAll("input, select")
+                          .forEach((control) => {
+                            if (
+                              control instanceof HTMLInputElement ||
+                              control instanceof HTMLSelectElement
+                            ) {
+                              control.value = "";
+                            }
+                          });
+                        void loadDashboard(
+                          1,
+                          documentFilters,
+                          1,
+                          EMPTY_REMINDER_FILTERS,
+                        );
+                      }}
+                      type="button"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </form>
+
                 <div className="mt-4 overflow-hidden rounded-lg border border-line bg-paper">
-                  {data.reminders.length ? (
-                    data.reminders.map((reminder, index) => {
+                  {data.reminders.results.length ? (
+                    data.reminders.results.map((reminder, index) => {
                       const status = reminderStatusPresentation(reminder.status);
                       const relatedDocument = data.documents.results.find(
                         (document) => document.id === reminder.document,
@@ -802,6 +1139,13 @@ export function DashboardPage() {
                             className={status.className}
                             label={status.label}
                           />
+                          <button
+                            className="min-h-9 rounded-md px-2 text-xs font-medium text-ink underline decoration-gold underline-offset-4 hover:text-terracotta-deep"
+                            onClick={() => void openReminderDetails(reminder)}
+                            type="button"
+                          >
+                            Details
+                          </button>
                         </article>
                       );
                     })
@@ -822,63 +1166,120 @@ export function DashboardPage() {
                     </div>
                   )}
                 </div>
+                {reminderDetailError && (
+                  <p
+                    className="mt-3 rounded-md border border-terracotta bg-[#ffede7] px-3 py-2 text-sm text-terracotta-deep"
+                    role="alert"
+                  >
+                    {reminderDetailError}
+                  </p>
+                )}
+                {selectedReminder && (
+                  <div className="mt-3 rounded-md border border-line bg-paper p-4 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="font-medium text-ink">
+                        Reminder #{selectedReminder.id}
+                      </h3>
+                      <button
+                        className="min-h-9 px-2 text-xs text-muted underline underline-offset-4"
+                        onClick={() => setSelectedReminder(null)}
+                        type="button"
+                      >
+                        Close details
+                      </button>
+                    </div>
+                    <dl className="mt-3 grid gap-2 text-muted sm:grid-cols-3">
+                      <div>
+                        <dt className="text-xs text-stone">Document ID</dt>
+                        <dd className="font-mono">
+                          {selectedReminder.document}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-stone">Reminder rule ID</dt>
+                        <dd className="font-mono">{selectedReminder.rule}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-stone">Attempts</dt>
+                        <dd className="font-mono">
+                          {selectedReminder.attempts}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+                {(data.reminders.previous || data.reminders.next) && (
+                  <div className="mt-4 flex items-center justify-between">
+                    <p aria-live="polite" className="text-xs text-stone">
+                      Page {reminderPage} of{" "}
+                      {Math.ceil(data.reminders.count / REMINDER_PAGE_SIZE)}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        className="inline-flex min-h-10 items-center gap-1 rounded-md border border-line bg-paper px-3 text-sm text-ink hover:bg-beige disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={!data.reminders.previous || isLoading}
+                        onClick={() =>
+                          void loadDashboard(
+                            documentPage,
+                            documentFilters,
+                            reminderPage - 1,
+                            reminderFilters,
+                          )
+                        }
+                        type="button"
+                      >
+                        <ChevronLeft aria-hidden="true" size={16} />
+                        Previous
+                      </button>
+                      <button
+                        className="inline-flex min-h-10 items-center gap-1 rounded-md border border-line bg-paper px-3 text-sm text-ink hover:bg-beige disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={!data.reminders.next || isLoading}
+                        onClick={() =>
+                          void loadDashboard(
+                            documentPage,
+                            documentFilters,
+                            reminderPage + 1,
+                            reminderFilters,
+                          )
+                        }
+                        type="button"
+                      >
+                        Next
+                        <ChevronRight aria-hidden="true" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <p className="mt-2 text-xs leading-5 text-stone">
                   SMS reminders are shown as simulated; no text messages are
                   sent in demo mode.
                 </p>
               </section>
+              )}
 
+              {currentPage === "settings" && (
               <section
                 className="mt-10 scroll-mt-20"
-                id="account"
                 aria-labelledby="account-title"
               >
                 <SectionHeading
                   eyebrow="Your account"
                   id="account-title"
-                  title="Settings"
+                  title="Your account"
                 />
-                <div className="mt-4 grid gap-4 rounded-lg border border-line bg-paper p-4 sm:grid-cols-2 sm:p-5">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-stone">
-                      Profile
-                    </p>
-                    <p className="mt-2 text-sm font-medium text-ink">
-                      {data.user.name}
-                    </p>
-                    <p className="mt-1 break-all text-sm text-muted">
-                      {data.user.email}
-                    </p>
-                    {data.user.district && (
-                      <p className="mt-1 text-sm text-muted">
-                        {data.user.district}
-                      </p>
-                    )}
-                  </div>
-                  <div className="border-t border-[#eae2d5] pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
-                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-stone">
-                      Reminder preferences
-                    </p>
-                    <p className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
-                      {data.user.consent ? (
-                        <Check
-                          aria-hidden="true"
-                          className="text-terracotta-deep"
-                          size={16}
-                        />
-                      ) : (
-                        <Mail aria-hidden="true" size={16} />
-                      )}
-                      {data.user.consent
-                        ? "SMS consent enabled"
-                        : "Email reminders available"}
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-stone">
-                      SMS delivery is still in demo mode and no texts are sent.
-                    </p>
-                  </div>
-                </div>
+                <AccountSettings
+                  onUpdated={() =>
+                    void loadDashboard(
+                      1,
+                      documentFilters,
+                      1,
+                      reminderFilters,
+                    )
+                  }
+                  user={data.user}
+                />
               </section>
+              )}
 
               <footer className="mt-12 border-t border-line pt-4 text-center font-mono text-[11px] text-stone">
                 YaadCha · Bikram Sambat &amp; Gregorian renewal vault
@@ -892,11 +1293,19 @@ export function DashboardPage() {
 
       {data && dialogOpen && (
         <DocumentDialog
-          key={documentToRenew?.id ?? "new"}
+          key={`${documentToRenew?.id ?? "new"}-${documentDialogMode}`}
           documentRecord={documentToRenew}
           documentTypes={data.documentTypes}
+          mode={documentDialogMode}
           onClose={() => setDialogOpen(false)}
-          onSaved={() => void loadDashboard(1)}
+          onSaved={() =>
+            void loadDashboard(
+              1,
+              documentFilters,
+              reminderPage,
+              reminderFilters,
+            )
+          }
           open={dialogOpen}
           smsConsent={data.user.consent}
         />
@@ -951,6 +1360,33 @@ function StatusBadge({
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {label}
     </span>
+  );
+}
+
+function PageHeading({
+  children,
+  description,
+  title,
+}: {
+  children?: React.ReactNode;
+  description: string;
+  title: string;
+}) {
+  return (
+    <header className="flex flex-col items-start justify-between gap-4 border-b border-line pb-6 sm:flex-row sm:items-end">
+      <div>
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-terracotta-deep">
+          Your renewal ledger
+        </p>
+        <h1 className="mt-2 font-serif text-[32px] font-semibold leading-[1.12] tracking-[-0.025em] text-ink sm:text-[38px]">
+          {title}
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-muted sm:text-base">
+          {description}
+        </p>
+      </div>
+      {children}
+    </header>
   );
 }
 

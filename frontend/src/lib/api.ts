@@ -6,7 +6,8 @@ function isJsonObject(value: unknown): value is JsonObject {
 
 function normalizeApiPath(endpoint: string): string {
   const [path, query] = endpoint.split("?", 2);
-  return `${path.replace(/\/+$/, "")}${query ? `?${query}` : ""}`;
+  const normalizedPath = path.endsWith("/") ? path : `${path}/`;
+  return `${normalizedPath}${query ? `?${query}` : ""}`;
 }
 
 export class ApiError extends Error {
@@ -112,16 +113,24 @@ async function postApiResponse(
   endpoint: string,
   payload: JsonObject,
 ): Promise<unknown> {
+  return mutateApiResponse(endpoint, "POST", payload);
+}
+
+async function mutateApiResponse(
+  endpoint: string,
+  method: "PATCH" | "PUT" | "DELETE" | "POST",
+  payload?: JsonObject,
+): Promise<unknown> {
   const csrfToken = await getCsrfToken();
-  const apiPath = endpoint.replace(/\/+$/, "");
+  const apiPath = normalizeApiPath(endpoint);
   const response = await request(apiPath, {
-    method: "POST",
+    method,
     credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       "X-CSRFToken": csrfToken,
     },
-    body: JSON.stringify(payload),
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
   });
   const body = await readResponse(response);
 
@@ -130,6 +139,32 @@ async function postApiResponse(
   }
 
   return body;
+}
+
+export async function patchApi<T>(
+  endpoint: string,
+  payload: JsonObject,
+): Promise<T> {
+  const body = await mutateApiResponse(endpoint, "PATCH", payload);
+  if (body === null) {
+    throw new Error("YaadCha returned an empty response. Please try again.");
+  }
+  return body as T;
+}
+
+export async function putApi<T>(
+  endpoint: string,
+  payload: JsonObject,
+): Promise<T> {
+  const body = await mutateApiResponse(endpoint, "PUT", payload);
+  if (body === null) {
+    throw new Error("YaadCha returned an empty response. Please try again.");
+  }
+  return body as T;
+}
+
+export async function deleteApi(endpoint: string): Promise<void> {
+  await mutateApiResponse(endpoint, "DELETE");
 }
 
 export async function postApi(

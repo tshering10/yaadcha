@@ -33,24 +33,24 @@ function BrandMark() {
   );
 }
 
-export function CompactBrand() {
+export function CompactBrand({ href = "/" }: { href?: string }) {
   return (
     <Link
-      aria-label="YaadCha home"
+      aria-label={href === "/dashboard" ? "YaadCha dashboard" : "YaadCha home"}
       className="inline-flex size-10 items-center justify-center text-ink"
-      href="/"
+      href={href}
     >
       <BrandMark />
     </Link>
   );
 }
 
-export function Brand() {
+export function Brand({ href = "/" }: { href?: string }) {
   return (
     <Link
-      aria-label="YaadCha home"
+      aria-label={href === "/dashboard" ? "YaadCha dashboard" : "YaadCha home"}
       className="inline-flex shrink-0 items-center gap-2.5 text-ink"
-      href="/"
+      href={href}
     >
       <BrandMark />
       <span className="font-serif text-[21px] font-semibold tracking-[-0.02em]">

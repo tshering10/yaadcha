@@ -6,6 +6,19 @@ email-verification and password-reset flows, and a user dashboard for documents
 and reminder history. Successful email verification signs the new user in and
 redirects them directly to the dashboard.
 
+The dashboard sections are separate pages: `/dashboard` (overview),
+`/dashboard/documents`, `/dashboard/reminders`, and `/dashboard/settings`.
+Staff catalog and reminder-rule management will be part of a separate admin
+dashboard later; it is not included in the user dashboard.
+
+Dashboard records and account settings use the backend APIs rather than local
+sample records. The UI connects document types, user documents, reminder logs,
+the current-user endpoint, account updates/deletion, and the existing
+authentication/password-reset flows. The landing page also loads its supported
+document catalog from the API and displays loading, empty, and error states.
+Sidebar navigation opens the selected page instead of scrolling to a section
+inside the overview.
+
 ## Development
 
 Use Node.js 20.9 or newer and npm:
